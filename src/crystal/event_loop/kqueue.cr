@@ -23,7 +23,7 @@ class Crystal::EventLoop::Kqueue < Crystal::EventLoop::Polling
     @kqueue.close
   end
 
-  private def system_run(blocking : Bool, & : Fiber ->) : Nil
+  private def system_run(blocking : Bool, & : Fiber ->) : Int32
     buffer = uninitialized LibC::Kevent[128]
 
     Crystal.trace :evloop, "run", blocking: blocking
@@ -31,6 +31,7 @@ class Crystal::EventLoop::Kqueue < Crystal::EventLoop::Polling
     kevents = @kqueue.wait(buffer.to_slice, timeout)
 
     timer_triggered = false
+    io_count = 0
 
     # process events
     kevents.size.times do |i|
@@ -42,12 +43,17 @@ class Crystal::EventLoop::Kqueue < Crystal::EventLoop::Polling
         # nothing special
         timer_triggered = true
       else
-        process_io(kevent) { |fiber| yield fiber }
+        process_io(kevent) do |fiber|
+          io_count += 1
+          yield fiber
+        end
       end
     end
 
     # OPTIMIZE: only process timers when timer_triggered (?)
     process_timers(timer_triggered) { |fiber| yield fiber }
+
+    io_count
   end
 
   private def process_interrupt?(kevent)

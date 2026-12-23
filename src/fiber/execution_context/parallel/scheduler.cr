@@ -152,9 +152,8 @@ module Fiber::ExecutionContext
 
           # run the event loop to see if any event is activable
           @event_loop.lock? do
-            if fiber = run_evloop(blocking: false)
-              return fiber
-            end
+            fiber, _ = run_evloop(blocking: false)
+            return fiber if fiber
           end
         end
 
@@ -227,9 +226,10 @@ module Fiber::ExecutionContext
 
           yield @global_queue.grab?(@runnables, divisor: @execution_context.size)
 
-          @event_loop.lock? do
-            yield run_evloop(blocking: false)
-          end
+          fiber, io_count = nil, 0
+          @event_loop.lock? { fiber, io_count = run_evloop(blocking: false) }
+          share_runnables if io_count > 2
+          yield fiber
 
           yield try_steal?
         end
@@ -246,7 +246,8 @@ module Fiber::ExecutionContext
 
           # block on the event loop until an event is ready or the loop is
           # interrupted
-          yield run_evloop(blocking: true)
+          fiber, _ = run_evloop(blocking: true)
+          yield fiber
 
           # the event loop was interrupted: restart the loop
           return
@@ -279,7 +280,7 @@ module Fiber::ExecutionContext
         fiber = nil
         size = 0
 
-        @event_loop.run(blocking) do |runnable|
+        io_count = @event_loop.run(blocking) do |runnable|
           if fiber
             @runnables.push(runnable)
           else
@@ -289,7 +290,20 @@ module Fiber::ExecutionContext
         end
 
         Crystal.trace :sched, "enqueue", size: size, fiber: fiber
-        fiber
+        {fiber, io_count}
+      end
+
+      # Wakes another scheduler to steal some of the fibers that IO just resumed.
+      # Timers don't count: `sleep` and `Fiber.yield` often resume to do very little.
+      #
+      # `Parallel#wake_scheduler` does nothing while a scheduler is spinning or runs
+      # the event loop, so the current scheduler must stop doing either beforehand.
+      private def share_runnables : Nil
+        return if @execution_context.capacity == 1
+
+        spin_stop
+        transition_to :running
+        @execution_context.wake_scheduler
       end
 
       # This method always runs in parallel!

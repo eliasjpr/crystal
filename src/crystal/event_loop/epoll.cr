@@ -25,7 +25,7 @@ class Crystal::EventLoop::Epoll < Crystal::EventLoop::Polling
     @epoll.close
   end
 
-  private def system_run(blocking : Bool, & : Fiber ->) : Nil
+  private def system_run(blocking : Bool, & : Fiber ->) : Int32
     Crystal.trace :evloop, "run", blocking: blocking
 
     # wait for events (indefinitely when blocking)
@@ -33,6 +33,7 @@ class Crystal::EventLoop::Epoll < Crystal::EventLoop::Polling
     epoll_events = @epoll.wait(buffer.to_slice, timeout: blocking ? -1 : 0)
 
     timer_triggered = false
+    io_count = 0
 
     # process events
     epoll_events.size.times do |i|
@@ -49,12 +50,17 @@ class Crystal::EventLoop::Epoll < Crystal::EventLoop::Polling
         Crystal.trace :evloop, "timer"
         timer_triggered = true
       else
-        process_io(epoll_event) { |fiber| yield fiber }
+        process_io(epoll_event) do |fiber|
+          io_count += 1
+          yield fiber
+        end
       end
     end
 
     # OPTIMIZE: only process timers when timer_triggered (?)
     process_timers(timer_triggered) { |fiber| yield fiber }
+
+    io_count
   end
 
   private def process_io(epoll_event : LibC::EpollEvent*, &) : Nil

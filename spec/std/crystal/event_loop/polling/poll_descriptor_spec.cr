@@ -13,7 +13,8 @@ class Crystal::EventLoop::FakeLoop < Crystal::EventLoop::Polling
 
   getter operations = [] of {Symbol, IO, Nil | Bool}
 
-  private def system_run(blocking : Bool, & : Fiber ->) : Nil
+  private def system_run(blocking : Bool, & : Fiber ->) : Int32
+    0
   end
 
   def interrupt : Nil

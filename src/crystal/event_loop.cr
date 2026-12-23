@@ -74,7 +74,10 @@ abstract class Crystal::EventLoop
     # Same as `#run` but collects runnable fibers into *queue* instead of
     # enqueueing in parallel, so the caller is responsible and in control for
     # when and how the fibers will be enqueued.
-    abstract def run(blocking : Bool, & : Fiber ->) : Nil
+    #
+    # Returns how many of the fibers were resumed by IO instead of a timer, or
+    # zero if the event loop can't tell.
+    abstract def run(blocking : Bool, & : Fiber ->) : Int32
 
     # Tries to lock the event loop and yields if the lock was acquired. Must
     # unlock before returning. Returns true if the lock was acquired, false

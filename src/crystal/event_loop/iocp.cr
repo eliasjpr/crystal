@@ -137,7 +137,7 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
 
   {% unless flag?(:without_mt) %}
     # thread unsafe
-    def run(blocking : Bool, & : Fiber ->) : Nil
+    def run(blocking : Bool, & : Fiber ->) : Int32
       run_impl(blocking) { |fiber| yield fiber }
     end
 
@@ -148,17 +148,20 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
 
   # Runs the event loop and enqueues the fiber for the next upcoming event or
   # completion.
-  private def run_impl(blocking : Bool, &) : Nil
+  private def run_impl(blocking : Bool, &) : Int32
     Crystal.trace :evloop, "run", blocking: blocking ? 1 : 0
 
     overlapped_entries = uninitialized LibC::OVERLAPPED_ENTRY[64]
 
     removed = @iocp.wait_queued_completions(overlapped_entries.to_slice, run_timeout(blocking))
 
+    io_count = 0
+
     removed.times do |i|
       overlapped_entry = overlapped_entries.to_unsafe + i
       next unless fiber = handle_event(overlapped_entry)
 
+      io_count += 1
       yield fiber
     end
 
@@ -173,6 +176,8 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
     end
 
     @interrupted.set(false, :release)
+
+    io_count
   end
 
   private def handle_event(overlapped_entry)

@@ -85,4 +85,44 @@ describe Fiber::ExecutionContext::Parallel do
     running.set(false)
     wg.wait
   end
+
+  it "wakes another scheduler when IO resumes multiple fibers" do
+    {% if flag?(:"evloop=libevent") %}
+      pending! "The libevent event-loop can't tell IO from timers"
+    {% end %}
+
+    ctx = Fiber::ExecutionContext::Parallel.new("ctx", 2)
+    pipes = Array.new(16) { IO.pipe }
+    waiting = WaitGroup.new(1)
+    written = Atomic(Bool).new(false)
+    started = Atomic(Int32).new(0)
+    resumed = WaitGroup.new(pipes.size)
+
+    # a single external enqueue only starts one scheduler
+    ctx.spawn do
+      pipes.each do |(reader, _)|
+        ctx.spawn do
+          reader.read_byte
+          started.max(ctx.@started)
+          resumed.done
+        end
+      end
+
+      # let the fibers wait, then keep the scheduler busy until all are ready
+      Fiber.yield
+      waiting.done
+      until written.get
+        Thread.yield
+      end
+    end
+
+    waiting.wait
+    pipes.each { |(_, writer)| writer.write_byte(1_u8) }
+    written.set(true)
+
+    resumed.wait
+    started.get.should eq(2)
+  ensure
+    pipes.try &.each { |(reader, writer)| reader.close; writer.close }
+  end
 end

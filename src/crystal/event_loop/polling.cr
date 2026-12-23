@@ -86,7 +86,7 @@ abstract class Crystal::EventLoop::Polling < Crystal::EventLoop
     include EventLoop::Lock
 
     # thread unsafe
-    def run(blocking : Bool, & : Fiber ->) : Nil
+    def run(blocking : Bool, & : Fiber ->) : Int32
       system_run(blocking) { |fiber| yield fiber }
     end
   {% end %}
@@ -618,7 +618,7 @@ abstract class Crystal::EventLoop::Polling < Crystal::EventLoop
   # The loop must always process ready events and timers before returning. When
   # *blocking* is `true` the loop must wait for events to become ready (possibly
   # indefinitely); when `false` the loop shall return immediately.
-  private abstract def system_run(blocking : Bool, & : Fiber ->) : Nil
+  private abstract def system_run(blocking : Bool, & : Fiber ->) : Int32
 
   @[Flags]
   enum RegisteredEvents

@@ -247,7 +247,7 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
   end
 
   {% unless flag?(:without_mt) %}
-    def run(blocking : Bool, & : Fiber ->) : Nil
+    def run(blocking : Bool, & : Fiber ->) : Int32
       system_run(blocking) { |fiber| yield fiber }
     end
 
@@ -318,7 +318,7 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
   # one by one. This shall avoid ready events being blocked by a busy thread.
   #
   # Eventually processes timers.
-  private def system_run(blocking : Bool, & : Fiber ->) : Nil
+  private def system_run(blocking : Bool, & : Fiber ->) : Int32
     Crystal.trace :evloop, "run", blocking: blocking
     enqueued = 0
 
@@ -333,8 +333,16 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
       end
     {% end %}
 
-    process_local(blocking) { |fiber| yield fiber } if enqueued == 0
+    if enqueued == 0
+      process_local(blocking) do |fiber|
+        enqueued += 1
+        yield fiber
+      end
+    end
+
     process_timers { |fiber| yield fiber }
+
+    enqueued
   end
 
   private def once_in_a_while?

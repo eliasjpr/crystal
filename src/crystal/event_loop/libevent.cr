@@ -44,10 +44,11 @@ class Crystal::EventLoop::LibEvent < Crystal::EventLoop
     # scheduler must wait on the evloop at any time
     include Lock
 
-    def run(blocking : Bool, &callback : Fiber ->) : Nil
+    def run(blocking : Bool, &callback : Fiber ->) : Int32
       Crystal.trace :evloop, "run", blocking: blocking
       @callback = callback
       run(blocking)
+      0
     ensure
       @callback = nil
     end
